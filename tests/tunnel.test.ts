@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { devNull } from "node:os";
 import type { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { findBinary } from "../src/tunnel/detect.js";
@@ -20,6 +21,7 @@ import {
   namedTunnelCredentialRepairMessage,
   parseCreatedTunnel,
   parseTunnelList,
+  ProcessCloudflaredAccount,
   provisionNamedTunnel,
   type CloudflaredAccount,
 } from "../src/tunnel/named-provision.js";
@@ -144,7 +146,7 @@ describe("CloudflaredQuickTunnel", () => {
     await expect(starting).resolves.toBe(QUICK_URL);
     expect(spawnImpl).toHaveBeenCalledWith(
       "cloudflared",
-      ["tunnel", "--url", "http://127.0.0.1:3333", "--no-autoupdate"],
+      ["tunnel", "--config", devNull, "--url", "http://127.0.0.1:3333", "--no-autoupdate"],
       { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
     );
     expect(fetchImpl).toHaveBeenCalledWith(`${QUICK_URL}/health`, {
@@ -163,7 +165,16 @@ describe("CloudflaredQuickTunnel", () => {
     await expect(starting).resolves.toBe(QUICK_URL);
     expect(spawnImpl).toHaveBeenCalledWith(
       "cloudflared",
-      ["tunnel", "--url", "http://127.0.0.1:3333", "--no-autoupdate", "--protocol", "http2"],
+      [
+        "tunnel",
+        "--config",
+        devNull,
+        "--url",
+        "http://127.0.0.1:3333",
+        "--no-autoupdate",
+        "--protocol",
+        "http2",
+      ],
       { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
     );
     await tunnel.stop();
@@ -324,6 +335,27 @@ ID                                   NAME          CREATED
 
   it("treats an existing DNS route as success", () => {
     expect(isBenignRouteError("Failed to add route: record already exists")).toBe(true);
+  });
+
+  it("forces an existing hostname onto the selected workspace tunnel", async () => {
+    const binary = makeTmpDir("cloudflared-route");
+    stateDirs.push(binary);
+    const log = path.join(binary, "args.txt");
+    const fake = path.join(binary, "cloudflared");
+    fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$@" > "${log}"\n`, { mode: 0o755 });
+    const account = new ProcessCloudflaredAccount(fake);
+    await account.routeDns("c2c-workspace", "c2c-demo.example.com");
+    expect(fs.readFileSync(log, "utf8").split("\n")).toEqual([
+      "--config",
+      "/dev/null",
+      "tunnel",
+      "route",
+      "dns",
+      "--overwrite-dns",
+      "c2c-workspace",
+      "c2c-demo.example.com",
+      "",
+    ]);
   });
 });
 

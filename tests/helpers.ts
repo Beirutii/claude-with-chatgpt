@@ -2,17 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import os from "node:os";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-/**
- * Temp dirs live inside the repo (.tooling/test-tmp) so tests also run in
- * sandboxed environments where the system temp dir is not writable.
- */
 export function makeTmpDir(name: string): string {
-  const dir = path.join(projectRoot, ".tooling", "test-tmp", `${name}-${randomBytes(4).toString("hex")}`);
-  fs.mkdirSync(dir, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `c2c-${name}-`));
   return fs.realpathSync.native(dir);
 }
 

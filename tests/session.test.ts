@@ -75,6 +75,27 @@ describe("resolveConversation", () => {
 });
 
 describe("mergeSession", () => {
+  it("preserves a workspace's native transport through task and chat updates", () => {
+    const saved = mergeSession(null, {
+      url: "https://chatgpt.com/c/existing",
+      conversationMode: "long-chat",
+      connectorName: "Codex with ChatGPT · Demo",
+      chatTransport: "native",
+    });
+    const next = mergeSession(saved, { taskId: "c2c_next", iteration: 1 });
+    expect(next.chatTransport).toBe("native");
+    expect(next.url).toBe(saved.url);
+    expect(next.connectorName).toBe(saved.connectorName);
+    expect(mergeSession(next, { chatTransport: "browser" }).chatTransport).toBe("browser");
+  });
+
+  it("requires a saved chat for native transport and rejects unknown transports", () => {
+    expect(() => mergeSession(null, { conversationMode: "long-chat", chatTransport: "native" }))
+      .toThrow(/saved ChatGPT conversation URL/);
+    expect(() => mergeSession(null, { url: "https://chatgpt.com/c/existing", chatTransport: "api" as never }))
+      .toThrow(/chat-transport/);
+  });
+
   it("keeps Project fields when only the chat URL is updated", () => {
     const next = mergeSession(
       {
@@ -151,11 +172,11 @@ describe("mergeSession", () => {
       {
         checkpoint: {
           protocolState: "PLAN_RECEIVED",
-          originalGoal: "x".repeat(600),
+          originalGoal: "x".repeat(1600),
         },
       }
     );
-    expect(next.checkpoint?.originalGoal?.length).toBeLessThanOrEqual(501);
+    expect(next.checkpoint?.originalGoal?.length).toBeLessThanOrEqual(1501);
     expect(next.checkpoint?.originalGoal?.endsWith("…")).toBe(true);
   });
 

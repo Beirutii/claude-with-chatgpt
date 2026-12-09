@@ -59,8 +59,11 @@ address (never click Reconnect — the old URL is dead). Other workspaces keep
 their own connectors so two projects can stay connected at once.
 
 Mint the pairing code only when the ChatGPT Authorize form is on screen
-(`c2c pair`). After the connector is recreated, doctor being green is not
-enough: the saved ChatGPT conversation must pass `workspace_info` again. If
+(`c2c pair`). After seeing the exact connector connected at the current URL,
+record it with `c2c confirm-connector -w <workspace> --mcp-url <current-server-url>`.
+If repair was interrupted and the connector already uses that address, confirm
+it without recreating it. The saved ChatGPT conversation must then pass
+`workspace_info` again. If
 that old chat still cannot read the workspace, open a new chat in the same
 Project (or switch long-chat) and continue there.
 
@@ -75,9 +78,24 @@ Fixed ChatGPT pages for first-time setup and later repair (do not hunt the UI):
 Same as above: `c2c doctor`, then Delete + recreate THIS workspace's
 connector if `chatgptRepair.needed`. Mint a pairing code with `c2c pair` only
 when the Authorize form is on screen.
-If this workspace uses a stable hostname, doctor sets `namedRepair` instead —
-re-login to Cloudflare (`c2c tunnel login`) and doctor again. Do not Delete
-the connector; the address did not change.
+For a stable hostname, doctor attempts to restore the existing route and
+reports `namedRepair` when the local Cloudflare credentials need attention.
+A route that still fails its health check should keep the existing connector.
+
+### Browser opens but its saved chat is inaccessible or full
+
+A green doctor verifies the local connection. Check the actual ChatGPT
+browser session for a sign-in, consent, or account/workspace mismatch. When the
+saved conversation is inaccessible, redirects to home, or reaches its limit,
+use the visible **Start a new chat** control when offered. Keep Project chats
+inside the original Project. If the plugin picker is still loading, give it
+time and reopen it once. Carry the active task forward with HANDOFF and save
+the replacement only after the exact workspace connector responds successfully.
+
+If the browser tool itself cannot select `iab`, consult the installed Browser
+skill's bootstrap instructions. A missing bundled module, an unavailable
+browser route, and a ChatGPT conversation access error are different failures.
+Report the exact tool error and preserve the workspace connection.
 
 ### I have a Cloudflare domain and want a stable hostname
 During first-time setup (or the next coding session, once), say you have a
@@ -126,6 +144,21 @@ there, so each new chat looks like a health-check failure.
 `<codex-home>` is a non-empty `CODEX_HOME` when set, otherwise `~/.codex`
 (`%USERPROFILE%\.codex` on Windows). After that, later chats do not need
 elevation.
+
+### ChatGPT asks me to sign in again in every project
+
+The built-in browser may be scoped to an app session. C2C never reads or copies
+cookies between profiles. To reuse one normal browser login safely, connect the
+supported browser extension and run:
+
+```bash
+c2c prefs set --browser-mode shared
+```
+
+All projects then prefer that same external browser profile. Use
+`--browser-mode in-app` to restore the isolated built-in browser. If shared mode
+is selected but the extension is not connected, C2C stops with one setup action
+instead of silently opening a signed-out in-app profile.
 
 ### Port already in use
 Handled automatically: an existing healthy bridge for the same workspace is

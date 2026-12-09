@@ -258,13 +258,20 @@ export class ProcessCloudflaredAccount implements CloudflaredAccount {
   }
 
   async routeDns(tunnelName: string, hostname: string): Promise<void> {
-    const result = this.run(["tunnel", "route", "dns", tunnelName, hostname]);
+    // A previous failed or replaced C2C tunnel may leave the hostname routed to
+    // an obsolete tunnel. Reusing that record produces Cloudflare 530 even
+    // while the new tunnel itself is connected, so route the exact requested
+    // hostname to the exact workspace tunnel idempotently.
+    const result = this.run(["tunnel", "route", "dns", "--overwrite-dns", tunnelName, hostname]);
     if (result.ok || isBenignRouteError(`${result.stdout}\n${result.stderr}`)) return;
     throw new Error(result.stderr || result.stdout || `Unable to route ${hostname}`);
   }
 
   private run(args: string[]): { ok: boolean; stdout: string; stderr: string } {
-    const result = spawnSync(this.binary(), args, {
+    // A user ~/.cloudflared/config.yml with a `tunnel:` key overrides the tunnel
+    // named on the command line, so `route dns` would point the hostname at
+    // that unrelated tunnel (Cloudflare 1033). Match the runner and ignore it.
+    const result = spawnSync(this.binary(), ["--config", "/dev/null", ...args], {
       encoding: "utf8",
       timeout: COMMAND_TIMEOUT_MS,
       windowsHide: true,

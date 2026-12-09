@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import readline from "node:readline";
+import { devNull } from "node:os";
 import type { Logger } from "../logger/index.js";
 import { nullLogger } from "../logger/index.js";
 import { findBinary } from "./detect.js";
@@ -40,6 +41,7 @@ export class CloudflaredNamedTunnel implements TunnelProvider {
   private readonly binaryOverride?: string;
   private readonly startTimeoutMs: number;
   private child: ChildProcess | null = null;
+  private starting: Promise<string> | null = null;
   private connected = false;
   private lastError: string | null = null;
 
@@ -65,6 +67,17 @@ export class CloudflaredNamedTunnel implements TunnelProvider {
 
   async start(localPort: number): Promise<string> {
     if (this.child && this.connected) return this.publicUrl();
+    if (this.starting) return this.starting;
+    const starting = this.startProcess(localPort);
+    this.starting = starting;
+    try {
+      return await starting;
+    } finally {
+      if (this.starting === starting) this.starting = null;
+    }
+  }
+
+  private async startProcess(localPort: number): Promise<string> {
     const bin = this.binary();
     if (!bin) {
       throw new Error(
@@ -77,6 +90,11 @@ export class CloudflaredNamedTunnel implements TunnelProvider {
         bin,
         [
           "tunnel",
+          // Ignore unrelated user ingress rules and tunnel IDs from the
+          // default cloudflared config. This named tunnel supplies its own
+          // target and local service explicitly.
+          "--config",
+          devNull,
           "--no-autoupdate",
           "--url",
           `http://127.0.0.1:${localPort}`,
@@ -108,6 +126,7 @@ export class CloudflaredNamedTunnel implements TunnelProvider {
       const scan = (stream: NodeJS.ReadableStream): void => {
         const rl = readline.createInterface({ input: stream });
         rl.on("line", (line) => {
+          if (this.child !== child) return;
           if (CONNECTED_RE.test(line) && !this.connected) {
             this.connected = true;
             const url = this.publicUrl();
@@ -124,31 +143,25 @@ export class CloudflaredNamedTunnel implements TunnelProvider {
       if (child.stderr) scan(child.stderr);
 
       child.on("error", (error) => {
-        this.child = null;
-        this.connected = false;
+        if (this.child === child) {
+          this.child = null;
+          this.connected = false;
+        }
         finish(() => reject(error));
       });
       child.on("exit", (code) => {
-        const wasStarting = !this.connected;
         this.logger.warn(`cloudflared named tunnel exited with code ${code}`);
-        this.child = null;
-        this.connected = false;
-        if (wasStarting) {
-          finish(() =>
-            reject(
-              new Error(
-                `cloudflared exited (code ${code}) before establishing the named tunnel${
-                  this.lastError ? `: ${this.lastError}` : ""
-                }`
-              )
-            )
-          );
+        if (this.child === child) {
+          this.child = null;
+          this.connected = false;
         }
+        finish(() => reject(new Error(`cloudflared exited (code ${code}) before establishing the named tunnel`)));
       });
     });
   }
 
   async stop(): Promise<void> {
+    this.starting = null;
     if (this.child) {
       this.child.kill("SIGTERM");
       this.child = null;

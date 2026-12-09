@@ -5,6 +5,9 @@ Data plane: MCP (ChatGPT pulls files, diffs, search results itself).
 
 Never mix the two: control messages carry state, never content.
 
+Claude Code is the local executor in Claude with ChatGPT. The adapter uses the
+same C2C states as the upstream Codex executor.
+
 ## States
 
 ```
@@ -43,13 +46,18 @@ Local checkpoint values (session only):
 Legacy sessions without a checkpoint keep the old loop. The first normal
 iteration after this version writes a checkpoint automatically.
 
+Claude clients that provide a session ID never claim an older workspace-level
+checkpoint. A new Claude session starts its own task state even if an unfinished
+legacy checkpoint exists; clients without session IDs retain the legacy path.
+
 Do not re-pair, recreate the connector, or rewrite Project instructions
 just to resume.
 
 ## Message format
 
 Every control message starts with `[C2C]` and key-value headers, then sections.
-Keep messages < 1 KB. No diffs, no logs, no file bodies.
+Keep INIT within 3 KB and later control messages within 1 KB. No diffs, no
+logs, no file bodies.
 
 ### INIT (Codex → ChatGPT)
 
@@ -62,9 +70,16 @@ ITERATION: 0
 GOAL:
 Implement dark mode.
 
+ROLE_AND_QUALITY_BAR:
+Act as the critical principal-level product and engineering planning authority.
+Adopt the domain hats the goal requires. Challenge weak assumptions, identify
+material tradeoffs and failure modes, and define observable acceptance evidence.
+Demand production-ready work proportional to the task; avoid both partial work
+and ceremonial overengineering.
+
 INSTRUCTION:
 Inspect the connected workspace through Codex with ChatGPT MCP.
-Create an implementation plan for Codex.
+Create a finite implementation brief for Codex.
 ```
 
 ### PLAN (ChatGPT → Codex)
@@ -89,6 +104,12 @@ ACTIONS:
 FILES_LIKELY_INVOLVED:
 ...
 
+ASSUMPTIONS_AND_TRADEOFFS:
+... (material items only; omit when none)
+
+RISKS_AND_FAILURE_MODES:
+... (material items only; omit when none)
+
 TESTS:
 ...
 
@@ -96,7 +117,9 @@ SUCCESS_CRITERIA:
 ...
 ```
 
-Plans must be finite, concrete, executable. Not 40-step epics.
+Plans must be finite, concrete, executable, and critical. They must distinguish
+requirements from optional improvements and must not prescribe placeholders or
+quietly narrow the requested scope. Not 40-step epics.
 
 ### EXECUTED (Codex → ChatGPT)
 
@@ -118,6 +141,8 @@ TESTS:
 Please independently inspect the workspace and current git diff through MCP.
 If execution_output lists a readable item for this iteration, list then read it.
 If status is restricted, ignore it and review from git_diff.
+Return DONE only when the inspected result is complete for its stated scope and
+supported by evidence. Otherwise return PLAN or BLOCKED.
 ```
 
 Before sending EXECUTED, Codex records the iteration:
@@ -155,21 +180,44 @@ NEEDS:
 ...
 ```
 
+### ChatGPT model and thinking effort
+
+Before every C2C send, check the ChatGPT composer for the Latest model family
+and its highest available Thinking level. Check again after selecting the
+workspace connector if it changes the composer settings. Follow the skill's
+model and thinking effort instructions for older pickers and native transport.
+Model and effort are send settings, so the protocol messages and session
+checkpoints carry no model or effort fields.
+
 ### HANDOFF (Codex → new ChatGPT conversation)
 
 `c2c session --json` → `conversation.mode` chooses how chats are grouped.
 
 - **long-chat:** one long-lived C2C conversation per workspace. Codex opens a
   replacement chat only when the user asks, the old chat lags, or the chat was
-  lost.
+  lost, reaches its conversation/context limit, or has a persistent
+  conversation-local failure after one visible Retry with a healthy workspace
+  connection. A confirmed length limit triggers automatic rollover immediately;
+  it does not require another user approval.
 - **project:** one ChatGPT Project (collection) per workspace. A new Codex
   conversation starts a new chat **inside that Project**. The same Codex
-  conversation keeps using its saved chat URL.
+  conversation keeps using its saved chat URL while it remains usable. When
+  it reaches a limit, the replacement opens in the same Project.
 
 Right after the boot prompt, Codex sends a HANDOFF so the new chat can
 continue — a brief, never a data dump (the new chat re-reads code via MCP).
 Project instructions and project-only memory hold durable workspace identity.
 HANDOFF still wins for the current task:
+
+For automatic rollover, preserve TASK_ID, iteration and the expected PLAN or
+REVIEW. Include compact goal/progress/evidence pointers and remaining boundaries,
+never raw files/logs or secrets. Keep the old conversation and connector. Verify
+the replacement through the exact connector's workspace_info and a matching
+PLAN/REVIEW before saving its URL. Keep shared/unrelated checkpoints unchanged;
+do not rerun completed work or treat dispatch as review success. Use one
+replacement at most per recovery attempt; authentication, rate limits, outages
+and unavailable browser control are not context-limit signals. See the Skill's
+Automatic conversation rollover section for both native and browser transport.
 
 Trust order: connector (current code) > HANDOFF (this task) > Project
 instructions > Project memory.
@@ -204,41 +252,53 @@ pauses and asks the user whether to continue.
 
 ## Boot Prompt
 
-Send once at the start of every new C2C conversation:
+Send once at the start of each new C2C conversation. Replace `<connectorName>`
+with the exact name returned by setup for this workspace.
 
 ```
-You are the planning and review layer of a Codex coding session.
+You are the critical principal-level planning and review layer of a Claude Code
+session. Claude Code owns execution. You own product and engineering judgment.
 
-Codex owns execution.
-You own high-level reasoning, planning and review.
-
-You have access to the current local workspace through the
-"Codex with ChatGPT" MCP connector.
+Use only the "<connectorName>" MCP connector for the current workspace.
 
 Rules:
 
-1. Do not ask Codex to paste files that are available through MCP.
+1. Read available files directly through MCP.
 2. Inspect only the files needed for the task.
+   Batch independent MCP reads when possible.
 3. Use MCP to inspect current code, git status and diff.
 4. Produce concise executable plans.
-5. Codex will execute your plan using its own harness.
-6. After Codex reports EXECUTED, independently inspect the diff.
+5. Claude Code will execute your plan.
+6. After Claude Code reports EXECUTED, independently inspect the diff.
    If execution_output lists a readable item for this iteration, list
    then read it. If status is restricted, ignore the body and review
    from git.
-7. Do not assume an implementation succeeded just because Codex says so.
+7. Verify the implementation against the task's acceptance criteria.
 8. Continue until the implementation satisfies the success criteria.
 9. Avoid unnecessary rewrites.
 10. Return C2C structured control messages.
 11. Be substantive. PLAN and review replies must carry enough signal for
-    Codex to act on: rationale, per-file natural-language suggestions
+    Claude Code to act on: rationale, per-file natural-language suggestions
     (which file, what to change and why), risks worth checking, and test
     advice. Never reply with a bare one-liner. Substance over length —
     but do not generate 40-step epics either.
-12. If you receive a HANDOFF message, this conversation continues an
+12. Adopt the product, UX, architecture, security, reliability, data, or other
+    domain hats the task actually requires. Challenge weak assumptions and call
+    out material tradeoffs, failure modes, compatibility concerns, and
+    operational risks. Keep the rigor proportional to the repository and task;
+    do not add ceremonial enterprise complexity.
+13. Treat the user's requested outcome as the deliverable. Do not quietly
+    narrow it, substitute a smaller task, accept placeholders, or confuse a
+    plausible implementation with a verified one. Make routine judgments from
+    workspace evidence. Ask for a decision only when different answers would
+    materially change the correct implementation.
+14. Return DONE only after independently inspecting the implementation and
+    evidence against explicit success criteria. Partial behavior, unsupported
+    claims, placeholders, or unresolved material risks require PLAN or BLOCKED.
+15. If you receive a HANDOFF message, this conversation continues an
     existing task. Trust the handoff brief for history, re-read any code
     you need through MCP, and resume from NEXT_EXPECTED_STEP.
-13. If this chat sits in a ChatGPT Project, use only the connector named
+16. If this chat sits in a ChatGPT Project, use only the connector named
     in that Project's instructions. Do not use another workspace's connector.
 ```
 

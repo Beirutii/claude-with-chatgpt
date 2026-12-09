@@ -18,6 +18,58 @@ The C2C Bridge gives ChatGPT read-only MCP access to the current workspace, so
 control messages between you and ChatGPT stay tiny (< 1 KB) — ChatGPT pulls
 whatever data it needs by itself.
 
+## User-approved native desktop chat transport
+
+Before selecting a browser for an existing workspace, read
+`c2c session -w <actual workspace root> --json`. If the saved session has
+`chatTransport: "native"`, use this section for ChatGPT exchanges instead of
+the browser-specific instructions below. Missing values retain the browser
+workflow. This is a workspace-specific user opt-in, not an automatic fallback:
+after the user approves native messaging, save it with
+`c2c session set -w <root> --chat-transport native`. Keep the existing saved
+chat, connector, task/checkpoint, conversation mode, and execution boundaries.
+
+Use the desktop app's `send_message_to_thread` and `read_thread` tools with
+the ChatGPT conversation ID in the saved chat URL. Verify the chat kind is
+`chatgpt` and verify the exact workspace through a live `workspace_info` reply
+before treating planning as active. Native messaging does not use an external
+browser, a model API key, or a second planner model. User approval for this
+transport authorizes the C2C protocol messages to the saved ChatGPT chat;
+messages to other Codex chats still need their own human authorization.
+
+Apply **Model and thinking effort** before each send. Use native dispatch only
+when its documented controls let you verify the requested model and effort for
+that message. Otherwise send through the built-in browser's verified composer
+in the same ChatGPT chat and use native tools to read the reply. Keep the saved
+transport preference. If neither path can verify the selection, report the
+unavailable control before sending.
+
+Send INIT/EXECUTED/HANDOFF using the existing C2C protocol and quality bar.
+The workspace connector remains the read-only file/diff/test evidence route;
+do not paste file bodies, diffs, secrets, or raw logs into chat messages.
+A successful send tool result proves dispatch only. Wait 20–30 seconds
+between read_thread checks while awaiting a response. Navigate to the saved
+ChatGPT chat with the supported app navigation tool if delivery needs the chat
+shown. Do not resend a queued message just because no new response is visible.
+Read enough turns/characters to obtain the full matching TASK_ID and iteration
+PLAN/REVIEW; follow pagination and truncation flags. Never reuse an old plan
+from another task. ChatGPT replies must be complete before marking the normal
+local checkpoint. If a live exchange fails, report the exact native transport
+failure without re-pairing a healthy connector or bypassing planning/review.
+
+Conversation/context exhaustion is a recovery action, not a user-input gate.
+Follow **Automatic conversation rollover** below. Native messaging cannot
+create a ChatGPT Chat conversation: use the supported built-in browser for
+that creation step, then keep native transport for the verified replacement.
+Do not create a Codex task or ChatGPT Work task as a substitute for Chat.
+
+For native-only exchanges, skip the browser steps. Continue the existing doctor
+gate, planning, implementation, test, recording, and independent-review
+requirements. The
+approved transport remains active on later tasks in this workspace; do not
+ask again or revert it due to unrelated browser preferences. Claude adapters
+without these native desktop tools still require their own available browser.
+
 **Golden rules**
 
 1. NEVER paste file contents, diffs, or logs into ChatGPT. ChatGPT reads them through MCP.
@@ -47,18 +99,21 @@ whatever data it needs by itself.
    These prefs are for this machine, not per workspace. Do not ask again
    on reconnect or a second repo. A new computer (empty prefs) asks/checks
    once.
-5. ALWAYS use the built-in in-app browser (iab) for every ChatGPT step.
-   Follow **In-app browser (ChatGPT)** below. NEVER Computer Use (no
-   screenshot-click). NEVER launch or control a third-party/external browser
-   (Chrome, Safari, Edge…), and never use `open <url>` to hand off to one.
-   - The ONLY exception: the user explicitly says the Cloudflare login must use
-     their own browser session — that single Cloudflare login step may go through
-     their browser; everything else stays in the built-in browser.
-   - If the user asks to run ChatGPT in their own browser, refuse politely and
-     explain: "Codex 需要持续调用 ChatGPT 和配置连接，这会频繁操作页面，可能影响
-     你浏览器的正常使用。ChatGPT 只能跑在内置浏览器里。" Only if the user replies
-     with an explicit "我愿意承担影响" may you proceed in their browser; otherwise
-     keep ChatGPT in the built-in browser, every time they ask.
+   `browserMode` controls the browser surface: `shared` reuses one connected
+   external browser profile across projects; `in-app` uses the session's built-in
+   browser. Missing legacy values mean `in-app`. Change it only when the user asks:
+   `c2c prefs set --browser-mode shared|in-app --json`.
+5. ALWAYS follow `browserMode` from `c2c prefs --json` for every ChatGPT step.
+   Follow **Browser surface (ChatGPT)** below. NEVER Computer Use (no
+   screenshot-click), never launch a browser with shell commands, and never copy,
+   inspect, import, or export cookies, browser databases, local storage, or session
+   storage. Login reuse comes only from controlling the same browser profile.
+   - `shared`: use the connected external-browser extension profile. If it is not
+     connected, tell the user to connect it in Settings → Computer use; do not
+     silently fall back to the in-app browser because that defeats login reuse.
+   - `in-app`: use the built-in browser. Do not substitute an external browser.
+   - The Cloudflare named-connection login may still open the user's browser as
+     described below; it does not change `browserMode`.
 6. Conversation reuse depends on `c2c session --json` → `conversation.mode`
    (see Conversation management). Do not invent a second mode.
    - **long-chat** (legacy session file, or the user opted out): ONE ChatGPT
@@ -76,7 +131,7 @@ whatever data it needs by itself.
    settings directory. Run `c2c sandbox-allow --json` (idempotent). If it fails
    with EPERM / Operation not permitted, request elevated permissions and retry
    ONCE. After `{ "alreadyAllowed": true }` or `{ "added": true }`, stay silent.
-8. ChatGPT pages: only the URLs in **In-app browser (ChatGPT)**. Never start
+8. ChatGPT pages: only the URLs in **Browser surface (ChatGPT)**. Never start
    from chatgpt.com and click through menus.
 9. **Doctor gate.** After `c2c doctor --json`, do not `goto` ChatGPT and do not
    send `[C2C]` until local is green — except the reconnect settings pages when
@@ -98,15 +153,53 @@ whatever data it needs by itself.
    A ChatGPT-side 401 after a sent message is different: repair then, do not
    treat it as permission to skip this gate next time.
 
-## In-app browser (ChatGPT)
+## Browser surface (ChatGPT)
 
 Official skill: `control-in-app-browser`. These C2C rules override defaults
 that close the tab, hide the window, or stall on the settings page.
 
-1. **Surface.** Once per Codex session: `setupBrowserRuntime()`, then
-   `const iab = await agent.browsers.get("iab")`. Reuse `iab`. Do not re-read
-   `documentation()` if it is already bound. Never `getDefault()`, `getForUrl()`,
-   or Computer Use.
+1. **Surface.** Follow the installed Browser skill's bootstrap for this Codex
+   build. On builds that document Browser's `scripts/browser-client.mjs`, discover
+   the `node_repl` JavaScript tool and import the official module from its absolute
+   plugin path, then call `setupBrowserRuntime()`. Use a legacy browser tool only
+   if the installed Browser skill documents it for this build. Read
+   `c2c prefs --json`, then select exactly one browser and keep it for this session:
+   - `browserMode: "shared"`: `const iab = await agent.browsers.get("extension")`.
+     Read its complete `documentation()` once. This profile supplies the shared
+     ChatGPT login across projects. If selection reports no connected extension,
+     stop and ask the user to connect the browser extension in Settings → Computer
+     use, then continue with the same mode.
+   - `browserMode: "in-app"` (and missing legacy value):
+     `const iab = await agent.browsers.get("iab")`.
+   Reuse `iab`. Do not re-read `documentation()` if it is already bound. Never
+   `getDefault()`, `getForUrl()`, or Computer Use. Never access cookie/storage APIs.
+
+**Browser startup.** A missing browser service or client module is an installation
+or version mismatch. If the file is present after repair and the original
+bootstrap failed, retry once in a fresh runtime. A successful bootstrap followed
+by an absent `iab` or an access denial is a separate desktop-side failure. Keep
+the saved chat and connector and report the exact startup, access, or routing
+error.
+
+**Browser attachment preflight.** A green `c2c doctor` confirms the workspace
+connection; it does not test browser control or a ChatGPT planning response.
+If the configured browser selection fails, follow the Browser skill's
+`bootstrap-troubleshooting` documentation and inspect `agent.browsers.list()`
+once. If the requested backend is absent, report the exact selection error
+and available browser types. `mcpapps` supplies app pages; its presence alone
+is not evidence that the `iab` browser or saved ChatGPT chat is controllable.
+Do not replace the selected browser with `mcpapps`, an external browser, or an
+API workaround. A desktop log error `No ChatGPT browser route is available
+for browser session` identifies an app/session browser attachment failure,
+not a failed workspace pairing. Preserve the connector and saved chat and
+state clearly: "The workspace connection works; ChatGPT planning is not
+active because browser control is unavailable in this session." Do not
+restart C2C, re-pair, or count an absent browser as two connector setup
+failures. The supported recovery to try is reopening the saved chat in this
+chat's browser panel; if that is queued or still unavailable, ask the user
+to fully quit and reopen the desktop app, return to this chat, and retry with
+`@Browser`. Treat recovery as unverified until selection, reading the saved
+chat, and a workspace-specific ChatGPT response succeed.
 
 2. **One tab.** Create the ChatGPT tab once (`tabs.new()`). After that, only
    `tab.goto(...)` to switch URLs. If the tab still exists, claim it — never
@@ -126,7 +219,8 @@ that close the tab, hide the window, or stall on the settings page.
      (skip when `c2c prefs --json` has `developerModeEnabled: true`)
    - 插件总管: `https://chatgpt.com/plugins`
    - 加插件: `https://chatgpt.com/plugins#settings/Connectors?create-connector=true&redirectAfter=%2Fplugins`
-   - 新对话 (long-chat only, and only if no saved chat): `https://chatgpt.com/`
+   - 新对话 (long-chat only, when there is no usable saved chat or new-chat
+     control): `https://chatgpt.com/`
    - Saved C2C chat: `conversation.chatUrl` / `session.url` (long-chat, or
      the chat already bound in THIS Codex conversation)
    - Saved Project collection: `conversation.projectUrl`
@@ -137,7 +231,7 @@ that close the tab, hide the window, or stall on the settings page.
    via the 加插件 URL (same name, new Server URL). Do not put that public
    address into Project instructions — write the connector **name** only.
 
-5. **Do not wait for 8 tools** on the settings page. "Connected" / authorize
+5. **Do not wait for a tool count** on the settings page. "Connected" / authorize
    success / pairing accepted is enough. Confirm tools in the conversation with
    `workspace_info`.
 
@@ -150,6 +244,10 @@ that close the tab, hide the window, or stall on the settings page.
    visible (often top-left), confirm **Chat** is selected before the boot
    prompt. If it is Work, do not continue there — Switch to a new Chat
    conversation (HANDOFF). If no switcher is visible, do not hunt menus; continue.
+   When the connector picker says **Loading plugins…**, poll the visible picker
+   every 15 seconds for up to 90 seconds, then close and reopen it once. If
+   it still stalls or the exact connector is missing when loading finishes,
+   report the picker failure and preserve the saved chat and checkpoint.
    Send the boot prompt and the workspace_info check in that Chat conversation.
    Confirm the reply names the current workspace **before** saving or replacing
    the session URL. If validation fails, keep the old saved URL. Do not open a
@@ -165,6 +263,11 @@ that close the tab, hide the window, or stall on the settings page.
    before continuing. Keep the old saved URL/checkpoint until the replacement
    chat passes workspace_info. Do not `session clear`. Do not use Computer Use.
 
+   On every saved-chat open or resume, and before each send, check for a
+   conversation-limit notice. Apply **Automatic conversation rollover** as
+   soon as the notice appears, even if the composer is still visible. Then
+   apply **Model and thinking effort** in the chat that will receive the send.
+
 8. **Wait for a ChatGPT reply (do not hold one long browser wait).** After you
    send INIT, EXECUTED, boot, or the workspace_info check: `markHandoff`, keep
    the tab foreground, and stay in this same task. Do not `waitFor` 5 minutes
@@ -172,10 +275,39 @@ that close the tab, hide the window, or stall on the settings page.
    - still generating → wait again (do not type, do not resend);
    - `STATE: PLAN` / `DONE` / `BLOCKED` / the verify workspace name → read it
      and continue the existing protocol;
-   - visible error → repair; do not start a new chat.
+   - visible error → classify it; conversation/context exhaustion follows
+     **Automatic conversation rollover** immediately. Other errors use repair.
    A browser/js timeout is not failure. Claim the same tab, read the page, keep
    standby. If ChatGPT is still thinking, keep polling. Never open a second
    tab and never resend INIT/EXECUTED just because a wait timed out.
+
+## Model and thinking effort
+
+Apply this machine-wide to every C2C ChatGPT send, including boot,
+workspace_info, INIT, EXECUTED, follow-ups, and HANDOFF. Check both new and
+saved chats. A previous selection may carry over or reset between messages.
+
+1. Open the model control in the ChatGPT composer. If the thinking slider is
+   visible, open the model list with the label or arrow above it. Select
+   **Latest** when offered. On pickers without Latest, select the newest
+   generally available model family shown in that picker that offers Thinking
+   for Chat and supports the workspace connector. Use visible names and
+   descriptions, including an older picker with a versioned family heading.
+2. For that family, choose the highest enabled Thinking level. On the current
+   picker this is **Extra High**, then **High**, then **Medium** according to
+   availability. Legacy pickers may show a separate Thinking model and effort
+   control with **Heavy**, **Extended**, **Standard**, or **Light**, in that
+   order. If Think is the sole available reasoning choice, enable it.
+   Pro is a separate model option. Choose the highest Thinking level in the
+   latest family, as requested, even when a separate Pro model is available.
+3. Verify the selected family and effort in the composer or picker before
+   sending. If attaching the workspace connector or changing Chat mode resets
+   either selection, restore both and confirm that the connector is still
+   available. Allow the controls to finish loading and re-open the picker
+   once if needed. If the latest model or highest available effort cannot be
+   established, report the specific unavailable control or compatibility
+   issue before sending. Never leave an inherited Medium or older model
+   selected by default, use an undocumented endpoint, or try to bypass limits.
 
 ## Locations
 
@@ -186,8 +318,12 @@ that close the tab, hide the window, or stall on the settings page.
 - CLI: let `<checkout>` mean the path on the previous line; run
   `node "<checkout>/bin/c2c.js" <command>` (or `c2c <command>` if globally linked).
   All commands support `--json` for parsing.
-- If the checkout has no `node_modules` or no `dist/`, first run
-  `corepack pnpm install && corepack pnpm build` inside it.
+- If the checkout has no `node_modules`, first run `corepack pnpm install`.
+  Before first-time setup or connection repair, always run
+  `corepack pnpm build` inside the checkout, even when `dist/` already exists.
+  The executable is built from `dist/`; an older build can otherwise ignore a
+  source-level tunnel isolation fix and attach a new workspace to an unrelated
+  default Cloudflare tunnel.
 - For commands that act on the user's project (`setup`, `doctor`, `session`,
   `restart`, `start`, `stop`, `status`, `pair`, `unpair`, `logs`, `workspace`,
   `record`, `tunnel status`, `tunnel choose`), pass `-w <workspace root>`
@@ -197,6 +333,9 @@ that close the tab, hide the window, or stall on the settings page.
   flag must not fail the command.
 
 ## Daily update check
+
+If `<checkout>/.tooling/no-updates` exists, skip update checks and the update
+workflow. Run only `c2c sandbox-allow --json` before the workflow.
 
 At the START of every workflow below (before anything else), run these two
 commands (both are cheap / cached; never mention them unless an update exists):
@@ -236,7 +375,9 @@ Speak only of 临时地址 / 固定域名 / 登录 Cloudflare.
 
 1. `c2c tunnel status -w <workspace> --json`
 2. If `needsChoice` is false: do not ask again.
-3. If `needsChoice` is true: tell the user exactly `userPrompt` and wait.
+3. If `needsChoice` is true and the user has preauthorized automatic setup
+   with temporary connections, run `c2c tunnel choose -w <ws> --mode quick --json`.
+   Otherwise tell the user exactly `userPrompt` and wait.
    - 没有账号 / 没有域名 / 临时 / 不用 →
      `c2c tunnel choose -w <ws> --mode quick --json`
    - 有域名（例如 example.com）→ first tell them `loginPrompt`, then
@@ -255,7 +396,11 @@ Speak only of 临时地址 / 固定域名 / 登录 Cloudflare.
 1. Detect prerequisites yourself: `node --version` (>= 20), and check `cloudflared`.
    - If cloudflared is missing on macOS run `brew install cloudflared`; on Windows use
      `winget install Cloudflare.cloudflared`. Do this yourself; don't ask.
-2. If the c2c repo has no `node_modules`, run `pnpm install && pnpm build` in it.
+2. If the c2c repo has no `node_modules`, run `corepack pnpm install` in it.
+   Always run `corepack pnpm build` before the first `c2c setup` for a new
+   workspace. This is an idempotent executable-freshness preflight, not an
+   update, and prevents a stale `dist/` from reusing unrelated user
+   `~/.cloudflared/config.yml` ingress or tunnel settings.
 3. Run `c2c sandbox-allow --json`, then **Connection choice**, then
    `c2c setup -w <workspace> --json`.
    `sandbox-allow` edits Codex `config.toml` only — it adds C2C's state directory
@@ -264,6 +409,14 @@ Speak only of 临时地址 / 固定域名 / 登录 Cloudflare.
    → returns `{ mcpUrl, pairingCode, workspaceName, connectorName, ... }`.
    `connectorName` is this workspace's plugin title (legacy installs stay
    `Codex with ChatGPT`; additional workspaces get `Codex with ChatGPT · <name>`).
+   Before opening the ChatGPT connector form, run
+   `c2c doctor -w <workspace> --json` and require the Doctor gate to be green.
+   For a named connection, also verify that the public issuer metadata at
+   `<mcpUrl origin>/.well-known/oauth-authorization-server` returns HTTP 200
+   and names that same origin. A 404/502/530 means the public route is not
+   ready; do not submit the ChatGPT form yet. Re-run the build preflight,
+   `c2c restart -w <workspace>`, doctor, and the issuer check. Never work
+   around this by selecting another workspace's connector.
    Pairing codes expire in ~5 minutes. Do not mint one until the ChatGPT
    Authorize / pairing form is on screen: run `c2c pair --json` then type
    that code immediately. Doctor does not pre-mint a code.
@@ -279,7 +432,7 @@ Speak only of 临时地址 / 固定域名 / 登录 Cloudflare.
      `接下来用手动教学配置。一次只需要做一个操作。`
      Do not say 自动配置没有成功.
    - `setupMode: "auto"`: continue with step 5. Keep the two-failure fallback.
-5. Open ChatGPT on the ONE iab tab (see **In-app browser**). Foreground +
+5. Open ChatGPT on the ONE selected browser tab (see **Browser surface**). Foreground +
    markHandoff immediately. Same tab, `goto` only:
    - 开发人员模式: skip `https://chatgpt.com/#settings/Security` when
      `developerModeEnabled` is true. Otherwise open it, enable 开发人员模式
@@ -304,11 +457,12 @@ Speak only of 临时地址 / 固定域名 / 登录 Cloudflare.
      tools on this page.
 6. Same tab: open the first C2C chat per **Conversation management**
    (Project collection for a new workspace; `https://chatgpt.com/` only
-   in long-chat). Confirm Chat mode per **In-app browser** §7 (if it is Work,
+   in long-chat). Confirm Chat mode per **Browser surface** §7 (if it is Work,
    open a new Chat conversation instead). Send the boot prompt from
    `docs/protocol.md` §Boot Prompt, then (same chat) send:
    `Use the "<connectorName>" connector: call workspace_info and read hello-style top-level file. Reply with the workspace name.`
-   Confirm the reply matches `workspaceName` (wait per **In-app browser** §8).
+   Confirm the reply matches `workspaceName` (wait per **Browser surface** §8).
+   Run `c2c confirm-connector -w <workspace> --mcp-url <current Server URL> --json`.
    Only then save the chat URL with `c2c session set` (see Conversation
    management). If the name does not match, do not save. markDeliverable.
 7. Report to the user exactly in this shape (no internals):
@@ -364,7 +518,9 @@ next action:
    - Authentication: OAuth
 4. Ask them to Connect / Authorize. Then run `c2c pair --json` and give them
    only that pairing code. If it expires before they finish, run pair again.
-5. When they report Connected / authorized / pairing accepted, resume the normal
+5. When they report Connected / authorized / pairing accepted, run
+   `c2c confirm-connector -w <workspace> --mcp-url <current Server URL> --json`
+   and resume the normal
    setup/reconnect flow at its ChatGPT verification step. If automatic browser
    verification then hits the same explicit failure twice, stop and report the
    exact failed step; do not loop indefinitely and do not continue without C2C.
@@ -375,7 +531,8 @@ next action:
 `conversation.mode` is the only switch. Missing / legacy files with a chat URL
 and no Project stay **long-chat**. Do not ask those users to migrate. If they
 later say they want a Project, run **Bind Project**. A brand-new workspace
-(no session file) is **project**.
+(no session file) defaults to **project**. When the user preauthorizes long-chat
+for new workspaces, record `c2c session set -w <ws> --mode long-chat` before setup.
 
 Never match a Project or a chat by display name. Never upload the repo to
 Project sources. Never click 分享 / Share. Do not rename ChatGPT chats.
@@ -385,7 +542,8 @@ Project sources. Never click 分享 / Share. Do not rename ChatGPT chats.
 ONE ChatGPT conversation per workspace. Same as before.
 
 - **Find it**: if `conversation.reuseSavedChat` and `conversation.chatUrl`,
-  `goto` that URL (foreground + markHandoff) and continue there.
+  `goto` that URL (foreground + markHandoff), then check it per
+  **Automatic conversation rollover** before continuing.
 - **Save it**: after boot + workspace_info, and the reply names this workspace,
   `c2c session set -w <ws> --mode long-chat --url <url> --title "C2C <workspace name>"`.
   If the name does not match, do not overwrite a previously saved URL.
@@ -394,18 +552,80 @@ ONE ChatGPT conversation per workspace. Same as before.
   plus checkpoint flags from the coding workflow (`--protocol-state`,
   `--waiting-for`, `--goal`, `--next-step`, `--known-issues`, or
   `--clear-checkpoint` on DONE). Do not put logs or diffs in those fields.
-- **Switch it** ONLY when (a) the user asks for a new chat, (b) the current
-  chat visibly lags, or (c) this conversation is Work. Then:
+- **Switch it** when (a) the user asks for a new chat, (b) the current
+  chat visibly lags, (c) this conversation is Work, or (d) automatic rollover
+  detects a conversation/context limit. Do not ask the user again. Then:
   1. Same iab tab: `goto` `https://chatgpt.com/`, confirm Chat mode
-     (**In-app browser** §7), then send the boot prompt.
+     (**Browser surface** §7), then send the boot prompt.
   2. Send a HANDOFF (`docs/protocol.md`) — goal, progress, state, issues,
      next step. Never paste files.
   3. workspace_info check; only then `c2c session set --url`. On failure,
      leave the old saved URL unchanged.
-- Saved chat 404s: treat as a switch. Reconstruct HANDOFF from
-  `session.checkpoint` (goal, progress, issues, next step). If there is no
-  checkpoint, use `task` / `iteration` / `lastState` and `execution_summary`
-  metadata only. Never paste logs or output bodies.
+- If the saved chat is exhausted or inaccessible, follow **Automatic
+  conversation rollover**.
+
+### Automatic conversation rollover
+
+The owner has authorized automatic continuation when a chat reaches its length
+or context limit. Apply this to both long-chat and project modes and to both
+browser and native transport. Never wait indefinitely for an exhausted chat.
+
+1. **Classify from evidence.** Check the chat after opening it, before sending,
+   and while waiting for the reply. A ChatGPT UI notice or native transport
+   error explicitly naming maximum conversation length, context length, or
+   token/context window exhaustion is sufficient. A **Start a new chat** action
+   in a limit notice also triggers rollover. The ordinary sidebar new-chat
+   control can be visible in healthy chats. Roll over immediately without
+   retrying or resending into the exhausted conversation.
+   A saved conversation that returns 404, shows "You don't have access to this
+   conversation", or redirects to ChatGPT home after navigation settles also
+   needs a replacement. First check for visible sign-in, the wrong account or
+   organization, or consent. Those conditions must be resolved in the current
+   browser before creating a replacement.
+   A generic `systemError`/"Something went wrong" alone is not proof of a length
+   limit. With a healthy workspace connection, inspect the failed chat and try
+   its visible Retry once. If the same conversation-local failure persists,
+   roll over once rather than polling indefinitely; label the cause as an
+   unclassified conversation failure, not a confirmed context limit.
+   Login, consent, CAPTCHA, missing browser capability, provider outage, rate
+   limits and broken workspace connections use their existing recovery paths;
+   a fresh chat must never bypass those controls or limits. Active generation
+   and a merely queued message are not exhaustion evidence.
+2. **Preserve the task before switching.** Retain the old URL and the exact
+   TASK_ID, iteration, goal, completed work/evidence paths, unresolved findings,
+   execution boundaries and next expected PLAN/REVIEW. Preserve a shared or
+   another agent's checkpoint byte-for-byte. If the current task isn't its
+   owner, reconstruct this task's brief from its own records and handoff;
+   never copy the unrelated checkpoint or clear it. Do not rerun completed
+   implementation, builds or tests merely because the chat rolled over.
+3. **Create exactly one replacement.** Reuse the built-in browser tab. If a
+   conversation-limit notice offers **Start a new chat**, click that visible
+   control once and confirm where it lands before sending anything. For Project
+   mode, require the new composer to be inside the same Project. If the control
+   is absent or the composer opens elsewhere, use the saved Project's on-page
+   new-chat composer. In long-chat mode, use a normal Chat, opening
+   `https://chatgpt.com/` only if the new-chat control is unavailable.
+   Keep the existing connector, transport, project, approvals and workspace
+   root; do not re-pair a healthy connector or create another connector.
+4. **Boot and hand off.** Confirm Chat mode and apply **Model and thinking
+   effort**. Send the normal boot prompt and a compact HANDOFF
+   containing this task's preserved state, with source/evidence pointers only.
+   Explicitly request the missing PLAN or independent REVIEW for the same
+   TASK_ID/iteration. If the limit appeared before INIT, use the new task's
+   goal and id from this Codex chat and request its first PLAN in the HANDOFF.
+   Do not paste file bodies, raw logs, secrets, or the full
+   old conversation. The replacement must call `workspace_info` through the
+   exact workspace connector and confirm the expected workspace identity.
+5. **Verify before rebinding.** Creation or successful dispatch is not proof
+   of planning. Require the new chat URL, a workspace-specific tool-backed
+   reply, and the matching task's full PLAN/REVIEW. Only then save the new URL
+   with a URL-only session patch, preserving unrelated/shared checkpoints.
+   Leave the old chat recoverable; do not delete/archive it automatically.
+   Mark the replacement tab for handoff/delivery and continue the task.
+6. **Bound recovery.** Track the attempted replacement in the current task's
+   handoff. If it also fails for the same reason, stop the rollover loop and
+   report the exact remaining blocker. Do not create a chain of empty chats,
+   switch accounts, evade a rate limit, or claim a review that never arrived.
 
 ### project (new workspaces)
 
@@ -421,11 +641,12 @@ One ChatGPT Project per workspace. Mapping:
 **Open a chat in this Codex thread**
 
 - If you already saved a ChatGPT chat URL earlier in THIS Codex conversation:
-  `goto` that URL. Continue. No new chat. No HANDOFF.
+  `goto` that URL. Continue if it is usable. If it is exhausted or inaccessible,
+  follow **Automatic conversation rollover** inside the saved Project.
 - Else if `conversation.projectReady`: `goto` `conversation.projectUrl`.
   On that page, use the on-page composer (「{项目名}中的新聊天」 / "New chat
   in …"). Do not use the sidebar and do not `goto` `https://chatgpt.com/`.
-  Confirm Chat mode (**In-app browser** §7). Boot prompt, then workspace_info
+  Confirm Chat mode (**Browser surface** §7). Boot prompt, then workspace_info
   with the **exact** `connectorName`. After the reply names this workspace,
   `c2c session set -w <ws> --mode project --project-url <collection> --url <chat> --connector-name "<connectorName>" --title "C2C <workspace name>"`.
   If this Codex thread is continuing a previous C2C task, send HANDOFF right
@@ -439,10 +660,6 @@ workspace name, ask them to open the right collection, then say「已找到」.
 Also offer「继续用长对话」. If they pick long-chat:
 `c2c session set -w <ws> --mode long-chat` and use the long-chat path.
 If the collection 404s or the new chat is not inside the Project, same choice.
-
-**Saved chat 404s** (this thread): `goto` the collection, open a new chat
-there, boot + HANDOFF from `session.checkpoint` (no logs) + workspace_info,
-then save the new chat URL. Keep `--project-url`.
 
 ### Bind Project (user creates the collection once)
 
@@ -479,7 +696,8 @@ Project. Do **not** click the ChatGPT sidebar to create the Project
 ### Project instructions (paste into 项目设置 → 指令)
 
 ```
-You are the planning and review layer for one local workspace. Codex executes.
+You are the critical principal-level planning and review layer for one local
+workspace. Codex executes; you own product and engineering judgment.
 
 This Project is bound only to:
 - Workspace name: {{workspace_name}}
@@ -507,6 +725,16 @@ brief, re-read code through the connector, and resume at NEXT_EXPECTED_STEP.
 
 Be substantive: why, which file, what to test. No empty one-liners and
 no 40-step epics. Use C2C control messages.
+
+Adopt the product, UX, architecture, security, reliability, data, or other
+domain hats the task actually requires. Challenge weak assumptions and identify
+material tradeoffs, failure modes, compatibility concerns, and operational
+risks. Treat the requested outcome as the deliverable: do not quietly narrow
+scope, prescribe placeholders, or approve plausible-but-unverified work. Keep
+the rigor proportional to the task and repository; avoid ceremonial enterprise
+complexity. Make routine judgments from workspace evidence. Return DONE only
+after independently confirming the implementation and acceptance evidence;
+otherwise return PLAN or BLOCKED.
 ```
 
 ## Workflow: coding task（"使用 Codex with ChatGPT 完成 XXX"）
@@ -515,7 +743,8 @@ Protocol states sent to ChatGPT: INIT → PLAN → EXECUTING → EXECUTED → RE
 Local checkpoint states (session only, never a ChatGPT `STATE:` line):
 `INIT`, `PLAN_RECEIVED`, `EXECUTING`, `EXECUTED_LOCAL`, `EXECUTED_SENT`, `DONE`, `BLOCKED`.
 Do not invent `STATE: RESUME`. If the original chat is gone, send HANDOFF.
-All control messages start with `[C2C]`. Keep Codex→ChatGPT messages under 1 KB.
+All control messages start with `[C2C]`. Keep INIT within 3 KB and later
+Codex→ChatGPT messages under 1 KB.
 ChatGPT's replies are expected to be substantive (see step 3). Docs: `docs/protocol.md`.
 
 0. `c2c tunnel status -w <workspace> --json`. If `needsChoice`, follow
@@ -534,27 +763,29 @@ ChatGPT's replies are expected to be substantive (see step 3). Docs: `docs/proto
    markHandoff). long-chat: saved chat, or `https://chatgpt.com/` if none.
    project: this thread's chat URL, or the collection page for a new chat,
    or **Bind Project** if `projectReady` is false. On a NEW conversation
-   confirm Chat mode (**In-app browser** §7), then send the boot prompt from
+   confirm Chat mode (**Browser surface** §7), then send the boot prompt from
    `docs/protocol.md` §Boot Prompt and the workspace_info check (name the
    exact `connectorName`). Confirm the reply names the current workspace
    before saving the session URL. Do not use the browser to re-read code MCP
    already provides. After sending a control message, wait per
-   **In-app browser** §8.
+   **Browser surface** §8. For an exhausted or inaccessible saved chat, use
+   **Automatic conversation rollover** before following the checkpoints below.
 
    **Resume from `session.checkpoint` before any INIT.** Missing checkpoint
    (legacy session): continue as a normal new/continued loop. A browser/js
    timeout is not a lost task — claim the original tab; do not INIT, re-run,
    or resend EXECUTED just because a wait timed out.
    - `EXECUTED_SENT` + `waitingFor=GPT_REVIEW`: do not INIT, do not re-run,
-     do not resend EXECUTED. Stay on the saved chat and wait for review. If
-     that chat 404s: HANDOFF from checkpoint fields (no logs), then wait.
+     do not resend EXECUTED. Wait for review in the saved chat while it is
+     usable. If it reaches its limit, roll over with the review still pending.
    - `EXECUTED_LOCAL`: local work is done; only send EXECUTED (record first
      if this iteration has no record yet). Do not re-run.
    - `EXECUTING`: not finished. Continue the current PLAN if you still have
      it; otherwise HANDOFF and ask ChatGPT to restate the last PLAN. Do not
      treat it as done and do not INIT a new task.
    - `PLAN_RECEIVED`: execute that plan. Do not INIT.
-   - `INIT` / `waitingFor=GPT_PLAN`: claim the tab and wait. Do not resend INIT.
+   - `INIT` / `waitingFor=GPT_PLAN`: claim the tab and wait for PLAN. If the
+     chat reaches its limit, roll over with PLAN still pending. Do not resend INIT.
    - `DONE`: summarize to the user if needed; `c2c session set --clear-checkpoint`.
    - `BLOCKED`: surface ChatGPT's reason; do not INIT.
    Never re-pair, never recreate the connector, and never rewrite Project
@@ -570,20 +801,30 @@ ITERATION: 0
 GOAL:
 <user's goal, one paragraph>
 
+ROLE_AND_QUALITY_BAR:
+Act as the critical principal-level product and engineering planning authority.
+Adopt the domain hats this goal requires. Challenge weak assumptions, surface
+material tradeoffs and failure modes, and define observable acceptance evidence.
+Demand production-ready work proportional to the task; avoid partial work and
+ceremonial overengineering.
+
 INSTRUCTION:
-Inspect the connected workspace through the Codex with ChatGPT MCP connector.
-Produce a C2C PLAN message.
+Inspect only relevant evidence through the Codex with ChatGPT MCP connector and
+batch independent reads when possible. Produce a finite C2C PLAN with rationale,
+concrete actions, likely files, material risks and tradeoffs, tests, and
+observable success criteria.
 ```
 
    Confirm the INIT message is visibly in that ChatGPT conversation (one cheap
-   DOM check). If the page is Retry-only, recover per **In-app browser** §7
+   DOM check). If the page is Retry-only, recover per **Browser surface** §7
    first. Do not write the waiting checkpoint, and do not wait for PLAN, until
    that message is visible.
    Then:
    `c2c session set -w <ws> --task <id> --iteration 0 --state INIT --protocol-state INIT --waiting-for GPT_PLAN --goal "<short goal>" --next-step "wait for PLAN"`
-3. Wait for ChatGPT's `STATE: PLAN` reply (**In-app browser** §8 — short DOM
+3. Wait for ChatGPT's `STATE: PLAN` reply (**Browser surface** §8 — short DOM
    checks, same tab; do not treat a 5-minute browser timeout as failure).
-   Read GOAL/ACTIONS/TESTS/SUCCESS_CRITERIA.
+   Read GOAL/ACTIONS/TESTS/SUCCESS_CRITERIA plus any material
+   ASSUMPTIONS_AND_TRADEOFFS and RISKS_AND_FAILURE_MODES.
    A good PLAN also carries RATIONALE and concrete natural-language edit
    suggestions (which file, what to change, why). If the reply is a bare
    one-liner with no rationale or file-level guidance, ask once:
@@ -626,6 +867,9 @@ TESTS:
 Please independently inspect the workspace and current git diff through MCP.
 If execution_output lists a readable item for this iteration, list then read it.
 If status is restricted, ignore it and review from git_diff.
+Review critically. Return DONE only when the inspected implementation is
+complete, production-ready for its stated scope, and supported by evidence;
+otherwise return PLAN or BLOCKED.
 ```
 
    Then:
@@ -642,23 +886,24 @@ If status is restricted, ignore it and review from git_diff.
 
 ## Workflow: ChatGPT-generated media
 
-The connector remains read-only. It can view supported PNG/JPEG/GIF/WebP/SVG
-files with `read_image`, but it cannot write into the repository or retrieve a
-browser download by itself.
+The connector remains read-only. It can inspect project text and git data, and
+can view supported PNG/JPEG/GIF/WebP/SVG files with `read_image`; it cannot
+write into the repository or retrieve a browser download by itself.
 
 When the user asks ChatGPT web to generate an image or video:
 
-1. Generate it in the workspace's saved ChatGPT conversation using the same
-   built-in browser tab and connector rules above.
+1. Request and generate it in the workspace's saved ChatGPT conversation using
+   the same selected browser tab and connector rules above.
 2. Activate the finished asset's actual Download control through the visible
-   ChatGPT UI. Browser screenshots are navigation evidence only; never save,
-   crop, rename, or import a screenshot as the requested asset.
-3. Import the original download through the local execution harness:
-   `c2c asset import -w <ws> --from <downloaded-file> --to <new-workspace-relative-path> --json`.
-4. The destination must be new and project-relative. The importer validates
-   PNG/JPEG/GIF/WebP/SVG/MP4/MOV/WebM content, rejects active SVG and path
-   escapes, and never overwrites an existing file. Include the imported path in
-   EXECUTED/review.
+   ChatGPT UI. Do not scrape cookies, auth tokens, or private download URLs.
+   Browser screenshots are navigation/diagnostic evidence only. Never save,
+   crop, rename, or import a screenshot as the requested media asset.
+3. Import the downloaded file through the local execution harness:
+   `c2c asset import -w <ws> --from <downloaded-file> --to <new-workspace-relative-path> --json`
+4. The destination must be a new project-relative file. The importer validates
+   PNG/JPEG/GIF/WebP/SVG/MP4/MOV/WebM content, rejects active SVG content and
+   path escapes, and never overwrites an existing file. Treat the imported path
+   as an implementation change and include it in EXECUTED/review.
 
 ## Workflow: disconnect（"断开 ChatGPT"）
 
@@ -692,7 +937,7 @@ the previous public address is gone. Doctor already started a new one.
    - 加插件（Delete 之后必走）: `https://chatgpt.com/plugins#settings/Connectors?create-connector=true&redirectAfter=%2Fplugins`
 3. Operate ONLY on `chatgptRepair.connectorName`. Never touch another
    workspace's connector.
-   - If that exact name exists on the plugins hub: **Delete** it. Confirm the
+   - If that exact name exists on the plugins hub at the previous address: **Delete** it. Confirm the
      delete if ChatGPT asks. **Never click Reconnect, Refresh, Connect, or
      Edit** on the old card — the old Server URL is dead and the page will
      hang on "This site cannot be reached".
@@ -704,7 +949,12 @@ the previous public address is gone. Doctor already started a new one.
      Then Connect / Authorize. Only then run `c2c pair --json` and type that
      code. Continue as soon as it is Connected — do not wait for 8 tools on
      the settings page.
+   - If the exact connector is already Connected at the new Server URL, keep
+     it. This is a resumed repair and does not need another delete or pairing.
    - If the name is already gone, skip Delete and only create.
+   After ChatGPT shows the exact connector connected at the current Server URL,
+   run `c2c confirm-connector -w <workspace> --mcp-url <that Server URL> --json`.
+   Until this succeeds, doctor continues to report the pending address change.
 4. `c2c doctor --json` again. Same tab: only after the Doctor gate is green,
    reopen the chat this Codex thread was already using (`session.url` /
    the URL you saved earlier in THIS thread). Do not rewrite Project
@@ -726,7 +976,9 @@ the previous public address is gone. Doctor already started a new one.
 
 ## Workflow: repair（anything looks broken）
 
-1. `c2c doctor -w <workspace> --json`. Doctor gate: do not open ChatGPT / send
+1. `c2c doctor -w <workspace> --json`. If the public route is still down,
+   let its automatic repair finish and read the result. A missing new address
+   means there is nothing to update in ChatGPT yet. Doctor gate: do not open ChatGPT / send
    `[C2C]` until local is green, except reconnect settings pages.
 2. If `namedRepair.needed`, tell the user `namedRepair.userMessage`, run
    `c2c tunnel login --json`, then doctor again. Do not Delete the connector.
@@ -743,6 +995,7 @@ the previous public address is gone. Doctor already started a new one.
 | Tunnel dead / URL unreachable / 全关掉后连接失效 | `c2c doctor` → if `namedRepair.needed`, login to Cloudflare and doctor again (do not Delete). If `chatgptRepair.needed`, tell the user the message, then **Delete** THIS workspace's connector only (`connectorName`) and create it again. Never Reconnect. After recreate, re-check `workspace_info` in the saved chat; if it still fails, new chat in the same Project (or long-chat switch) + HANDOFF. |
 | Collection page shows only Retry | Same iab tab: Retry once, then open the last working chat and click its Project link. Do not write INIT/EXECUTED waiting checkpoints until the message is visible. |
 | ChatGPT says tool call failed / 401 | token expired or revoked → re-pair (new pairing code + authorize) |
+| ChatGPT connector create says `Error fetching OAuth configuration` or `MCP server does not implement OAuth` | Do not create a second connector and do not switch to another workspace's connector. Run `corepack pnpm build` in the C2C checkout, then `c2c restart -w <workspace>` and `c2c doctor -w <workspace> --json`. For a named connection, require HTTP 200 from `<mcpUrl origin>/.well-known/oauth-authorization-server` and confirm its `issuer` is that origin before retrying the same Create form. If the spawned `cloudflared` command still lacks `--config /dev/null`, the executable is stale: rebuild and restart again before touching ChatGPT. |
 | Pairing code rejected/expired | `c2c pair --json` for a fresh code |
 | Same explicit ChatGPT setup/reconnect browser configuration step fails twice after repair | Stop automating ChatGPT settings and use **Guided manual ChatGPT setup fallback**. Do not count browser/js timeout, loading/generating, or login/2FA waiting as failures. |
 | Port conflict | handled automatically; never surface to the user |

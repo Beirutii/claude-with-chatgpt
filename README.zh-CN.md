@@ -1,191 +1,74 @@
-# Codex with ChatGPT
+# Claude with ChatGPT
 
-[English](README.md) | **简体中文**
+[English](README.md) · **简体中文**
 
-> ChatGPT 负责思考，Codex 负责干活。
+> ChatGPT 负责规划与审查，Claude Code 负责编码和测试。
 
-## 解决什么问题
-
-ChatGPT 付费订阅的网页版额度大量闲置，Codex 却在消耗紧张的 API 额度做
-规划和 Review。本项目把"思考"交给你已付费的网页版 ChatGPT，Codex 只负责
-执行。不用 API Key、不搞逆向代理——官方网页 + 只读 MCP 桥接。
+> [!NOTE]
+> 这是早期公开预览版。你需要能添加自定义只读 MCP 连接器的 ChatGPT 账号或工作区，以及带浏览器访问能力的 Claude Code 会话。请先确认工作区权限。[ChatGPT 连接器要求](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## 这是什么
 
-把 ChatGPT 网页版变成 Codex 编码会话的"规划与审查大脑"，而执行权完全保留在
-Codex 手里。你的仓库永远不会被上传——ChatGPT 通过一条安全的、OAuth 保护的
-**只读** MCP 连接，按需读取当前工作区里它真正需要的那几行代码。
+用 ChatGPT 对话规划代码修改，并独立检查结果。Claude Code 在本地编辑文件、
+运行命令和测试。ChatGPT 通过受 OAuth 保护的只读连接按需读取指定 Git 工作区的
+文件、差异和执行记录。
 
-## 一段话安装（纯小白专用）
+## 一段话安装
 
-不懂 git、Node、终端？完全不需要懂。把下面这段话原样复制给你的编码
-Agent（Codex），然后去倒杯咖啡：
+在要连接的项目中打开可访问浏览器的 Claude Code，把以下内容发给它：
 
 ```text
-请帮我完整安装并配置 Codex with ChatGPT，全程自动，我是不懂技术的小白，
-所有事情你自己做：
+请为当前 Git 项目安装并配置 Claude with ChatGPT。
 
-1. 环境自检：需要 git 和 Node.js ≥ 20，缺什么就自动安装
-  （macOS 用 Homebrew，Windows 用 winget），同时安装 cloudflared。
-2. 下载：把 https://github.com/XiaoDuoYa/codex-with-chatgpt 克隆到
-   ~/codex-with-chatgpt（已存在就 git pull 更新）。
-3. 构建：在该目录里执行 corepack pnpm install 和 corepack pnpm build。
-4. 安装 Skill：先确定 Codex home：如果设置了非空的 CODEX_HOME 就使用它，
-   否则使用 ~/.codex（Windows 默认为 %USERPROFILE%\.codex）。把仓库里的
-   skill/SKILL.md 复制到 <codex-home>/skills/codex-with-chatgpt/SKILL.md，
-   并把文件中 "The codex-with-chatgpt checkout lives at:" 那一行的路径改成实际克隆路径。
-5. 首次配置：按 SKILL.md 里的 first-time setup 流程执行
-  （运行 c2c setup，用内置浏览器打开 ChatGPT 配置连接器并输入配对码）。
-   全程只用内置浏览器，禁止打开任何第三方浏览器。
-6. 只有遇到需要我登录（ChatGPT / Cloudflare）、验证码或两步验证时才叫我，
-   而且一次只告诉我一个动作。
-7. 完成后给我看 ✓ 清单，并确认文件读取测试通过。我不懂 MCP、OAuth、
-   Tunnel、端口这些词，不要向我解释；出了问题先自己修。
+1. 确认项目的 Git 根目录，检查 Git、Node.js 22.13+、Corepack、
+   cloudflared 和 Claude 浏览器是否可用。
+2. 把 https://github.com/Beirutii/claude-with-chatgpt 克隆到独立工具目录。
+   在该目录运行 corepack pnpm install --frozen-lockfile 和 corepack pnpm build。
+3. 运行 node <安装目录>/bin/c2c.js claude bootstrap -w <项目根目录> --json。
+   在 ChatGPT 中用返回的连接器名称、连接地址和配对码完成连接。
+   遇到登录、验证码、两步验证或必需的授权时，请让我操作。
+4. 打开普通 ChatGPT 对话，按安装目录中 docs/protocol.md 的 Boot Prompt
+   初始化。让 ChatGPT 使用指定连接器调用 workspace_info，再读取一个
+   小型非敏感文件，确认连接的是当前项目。
+5. 验证成功后，用 c2c session set 保存对话。使用同一项目根目录，
+   并设置 --mode long-chat、--url 和 --connector-name。
+6. 告诉我哪些步骤已验证，以及还有哪些步骤没有验证。
 ```
 
-**更新**：Skill 每天自动检查一次 GitHub，有新版本会自动更新并继续任务，
-无需任何操作；也可以随时对 Codex 说"更新 Codex with ChatGPT"。
-
-## 安装 → 配置 → 使用（手动版）
-
-设 `<codex-home>` 为：如果 `CODEX_HOME` 已设置且非空，则使用 `CODEX_HOME`；
-否则使用 `~/.codex`（Windows 上默认为 `%USERPROFILE%\.codex`）。
-
-1. 安装 Codex Skill：把 `skill/` 复制到 `<codex-home>/skills/codex-with-chatgpt/`。
-2. 对 Codex 说：**"使用 Codex with ChatGPT 完成首次配置。"**
-3. 之后正常使用：**"使用 Codex with ChatGPT，帮我实现 XXX。"**
-
-> **安装范围：** 本项目不会发布或安装 Codex 网页版 GPT、启动器或模型目录条目。
-> 安装内容是构建本仓库、把 `skill/SKILL.md` 安装为 Codex Skill，然后运行
-> `c2c setup` 配置 ChatGPT 连接器。网页版 GPT 或模型目录的问题请先查看
-> [故障排查](docs/troubleshooting.md)。
-
-说明书到此结束。你不需要知道 MCP、OAuth、Tunnel、端口、localhost 是什么——
-Codex 会自动完成所有配置，你只会看到：
-
-```
-Codex with ChatGPT
-
-✓ 当前项目已识别
-✓ Workspace Bridge 已启动
-✓ 安全连接已建立
-✓ ChatGPT 已连接
-✓ 文件读取测试通过
-
-Ready.
-```
-
-唯一可能需要你动手的步骤：登录 ChatGPT（如果要用固定域名，再登录一次 Cloudflare）。**新仓库**还会请你在 ChatGPT 里建一次项目（合集）：名字用仓库名，记忆选「仅限项目记忆」。侧栏如果没有「项目」，把鼠标放在「聊天」上，点右边三个点，选「按项目整理」。之后对话都从合集页开，不用回首页。已经在用的仓库默认还是原来的一条长对话，除非你说要改成 Project。
-
-### 可选的固定域名
-
-默认公网地址是临时的，桥重启后会变。Codex 会删掉这个项目的 ChatGPT 插件再按新地址加回去。
-
-如果你有 Cloudflare 账号，并且域名已经加在 Cloudflare 上，首次配置时（老用户则在下一次编码时问一次）会问你要不要用固定域名，例如 `c2c-<项目>.你的域名`。选是的话，浏览器里授权一次 Cloudflare 即可。之后重启一般不用再改插件。没有账号、不想用、登录失败：继续用临时地址，功能一样，只是修复更慢。
-
-凭证放在系统目录，不进项目。
-
-## 工作原理
-
-```
-             ┌───────────────────────────┐
-             │      ChatGPT 网页版       │
-             │   推理 / 规划 / 审查      │
-             └──────────┬──────────▲─────┘
-                        │          │
-               MCP      │          │ Computer Use
-              数据面    │          │ 控制面（消息 < 1 KB）
-                        ▼          │
-             ┌─────────────────────┐
-             │      C2C Bridge     │   仅监听本机回环地址
-             │  只读 MCP           │   OAuth 2.1 + 一次性配对码
-             │  OAuth + 配对       │   Cloudflare Quick Tunnel
-             │  Tunnel 管理        │
-             └──────────┬──────────┘
-                        │  只读
-                        ▼
-             ┌─────────────────────┐          ┌─────────────────────┐
-             │     本地工作区      │◀─────────│    Codex Harness    │
-             └─────────────────────┘ 编辑/git │  Shell / 测试 / 修复 │
-                                              └─────────────────────┘
-```
-
-- **控制面（Computer Use）**：Codex 与 ChatGPT 之间只交换极小的结构化 `[C2C]`
-  状态消息——`INIT → PLAN → EXECUTED → REVIEW → DONE`。绝不粘贴 diff、日志
-  或文件内容。
-- **数据面（MCP）**：ChatGPT 缺什么自己拉什么，共 10 个只读工具：
-  `workspace_info`、`list_directory`、`read_file`、`search_workspace`、
-  `git_status`、`git_diff`、`test_status`、`execution_summary`、
-  `execution_output`、`read_image`。
-- **独立审查**：Codex 执行完毕后，ChatGPT 通过 MCP 亲自检查真实的 git diff
-  和测试记录——绝不因为 Codex 说"测试全过"就直接相信。
-
-### 生成媒体交接
-
-连接器仍然只读：`read_image` 可以查看工作区中的受支持图片，但不能写文件。
-通过可见的 ChatGPT 页面下载图片或视频原件后，本地执行端可以运行
-`c2c asset import -w <workspace> --from <download> --to <new-path>` 安全导入。
-导入过程限制在工作区内，会验证签名和大小、拒绝活动 SVG，并且绝不覆盖现有文件。
-
-## 安全模型（简版）
-
-- **从构造上只读**：服务端根本不存在写文件/删除/Shell/提交类工具，任何提示
-  注入都无法启用它们。
-- **一个工作区 = 一道边界**：每个令牌绑定单一工作区；路径校验基于规范化
-  realpath（symlink、`../`、绝对路径逃逸全部被拦截并有测试覆盖）。
-- **敏感文件永不外泄**：`.env*`、密钥、SSH、各类凭据默认拒绝
-  （`.env.example` 放行）；`.c2cignore` 可追加自定义规则。
-- **知道 URL 不等于有权限**：公网 MCP 端点强制 OAuth 2.1（PKCE S256、动态
-  客户端注册、refresh token 轮换）。无令牌：401；令牌属于别的工作区：403。
-- **模型永远接触不到长期凭据**：唯一会出现在浏览器里的秘密是一次性配对码
-  （5 分钟有效、限 5 次尝试、限速、用后即毁）。
-
-完整威胁模型：[docs/security.md](docs/security.md)
-
-## 开发者
+## 手动安装
 
 ```bash
-pnpm install
-pnpm build          # 产出 dist/，暴露 c2c 命令
-pnpm test           # vitest：150 个测试（路径安全、OAuth、配对、MCP 端到端）
-
-c2c setup           # 一条命令：Bridge + 隧道 + 配对码
-c2c sandbox-allow   # 把本地设置目录加入 Codex 沙箱白名单（macOS / Windows）
-c2c status / doctor / pair / unpair / logs / stop
+git clone https://github.com/Beirutii/claude-with-chatgpt.git
+cd claude-with-chatgpt
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+node bin/c2c.js claude launch -w /absolute/path/to/your-project
 ```
 
-环境要求：Node.js >= 20、git；公网连接需要 `cloudflared`
-（自动检测，Skill 会替你安装）。如果 QUIC 被拦截，设置
-`C2C_TUNNEL_PROTOCOL=http2` 后重启 Bridge。
+如果你习惯自行启动 Claude，可先运行 `node bin/c2c.js claude install -w <项目根目录>`，
+然后重新打开项目。首次提交编码任务时，Claude 会开始配置并验证连接。
+如需对多个项目启用，可选择安装全局钩子。具体命令见 [英文文档](README.md)。
 
-文档：[架构](docs/architecture.md) · [协议](docs/protocol.md) ·
-[安全](docs/security.md) · [故障排查](docs/troubleshooting.md)
+## 工作流程
 
-## 目录结构
+1. ChatGPT 查阅相关文件并提出实现和测试方案。
+2. Claude Code 在本地实现、运行测试并记录结果。
+3. ChatGPT 读取真实差异和执行记录，再给出审查结论。
+4. 对话达到长度上限时，C2C 新开对话，验证工作区后继续未完成的规划或审查。
+   各 Claude 会话有独立的任务记录。
+5. 每次发送前检查 Latest 模型和该模型当前可用的最高思考强度。
 
-```
-src/
-  bridge/     本机回环 HTTP 服务、端口自动恢复、管理 API
-  mcp/        9 个只读工具、无状态 Streamable HTTP
-  auth/       OAuth 2.1（PKCE、动态注册、refresh 轮换、吊销）
-  pairing/    一次性配对码（CSPRNG、TTL、限速）
-  workspace/  路径收敛、敏感文件策略、搜索、git
-  tunnel/     TunnelProvider 抽象 + Cloudflare Quick Tunnel
-  execution/  审查闭环所需的执行记录
-  process/    守护进程生命周期
-  cli/        c2c 命令行
-skill/        Codex Skill（真正的 UX 层）
-tests/        单元 + 集成测试
-docs/         架构 / 协议 / 安全 / 故障排查
-```
+ChatGPT 读到的代码会发送给 ChatGPT 服务。请选择单个项目根目录，并通过
+[`.c2cignore`](examples/c2cignore.example) 排除额外的敏感文件。
 
-## 状态与声明
+[架构](docs/architecture.md) · [消息协议](docs/protocol.md) · [安全模型](docs/security.md) · [故障排查](docs/troubleshooting.md)
 
-V1。已端到端验证：Bridge、OAuth + 配对、公网隧道、ChatGPT 连接器配置、
-零操作首次配置体验。
+## 致谢与许可
 
-**非官方社区项目，与 OpenAI 无关联，未获其背书。**
+本项目基于 XiaoDuoYa 及其贡献者开发的 Codex with ChatGPT，继承了其只读桥接、
+OAuth 配对及规划与审查协议。Claude Code 集成源自
+[上游 PR #431](https://github.com/XiaoDuoYa/codex-with-chatgpt/pull/431)。
+[原项目](https://github.com/XiaoDuoYa/codex-with-chatgpt)
 
-## 许可证
-
-[MIT](LICENSE)
+由 [Beiruti](https://github.com/Beirutii) 维护的非官方社区项目。遵循
+[MIT 许可证](LICENSE)，保留上游版权与许可声明。

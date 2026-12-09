@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { getStateDir, readJsonIfExists, writeSecureJson } from "../config/paths.js";
 
 export type ConversationMode = "long-chat" | "project";
+export type ChatTransport = "browser" | "native";
 
 export type ConversationReason = "existing-long-chat" | "project" | "new-workspace";
 
@@ -44,6 +45,7 @@ export interface TaskCheckpoint {
 }
 
 export interface SavedSession {
+  chatTransport?: ChatTransport;
   url?: string;
   title?: string;
   taskId?: string;
@@ -57,6 +59,7 @@ export interface SavedSession {
 }
 
 export interface SessionPatch {
+  chatTransport?: ChatTransport;
   url?: string;
   title?: string;
   taskId?: string;
@@ -163,7 +166,7 @@ export function resolveConversation(session: SavedSession | null): ConversationV
 }
 
 const CHECKPOINT_LIMITS = {
-  originalGoal: 500,
+  originalGoal: 1500,
   completedSubtasks: 800,
   knownIssues: 800,
   nextExpectedStep: 400,
@@ -177,6 +180,10 @@ function capCheckpointText(value: string | undefined, max: number): string | und
 }
 
 export function mergeSession(previous: SavedSession | null, patch: SessionPatch): SavedSession {
+  const chatTransport = patch.chatTransport ?? previous?.chatTransport;
+  if (chatTransport && chatTransport !== "browser" && chatTransport !== "native") {
+    throw new Error("chat-transport must be browser or native");
+  }
   const conversationMode = patch.conversationMode ?? previous?.conversationMode;
   const rawProjectUrl = patch.projectUrl ?? previous?.projectUrl;
   let projectUrl = rawProjectUrl;
@@ -193,6 +200,9 @@ export function mergeSession(previous: SavedSession | null, patch: SessionPatch)
   }
 
   const url = patch.url ?? previous?.url;
+  if (chatTransport === "native" && !url) {
+    throw new Error("native chat transport requires a saved ChatGPT conversation URL");
+  }
   const hasChat = Boolean(url);
   const hasProject = Boolean(projectUrl);
   const hasTask = Boolean(patch.taskId ?? previous?.taskId);
@@ -251,6 +261,7 @@ export function mergeSession(previous: SavedSession | null, patch: SessionPatch)
   }
 
   return {
+    chatTransport,
     url,
     title: patch.title ?? previous?.title,
     taskId: patch.taskId ?? previous?.taskId,
@@ -274,6 +285,7 @@ export function clearChatPointer(workspaceId: string): { cleared: boolean; keptP
       conversationMode: "project",
       projectUrl: view.projectUrl,
       connectorName: previous.connectorName,
+      chatTransport: previous.chatTransport,
       checkpoint: previous.checkpoint,
       savedAt: new Date().toISOString(),
     });

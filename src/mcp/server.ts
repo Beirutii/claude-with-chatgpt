@@ -64,7 +64,7 @@ const workspaceInfoOutputSchema = {
   languages: z.array(z.string()),
   frameworks: z.array(z.string()),
   packageManager: z.string().nullable(),
-  scripts: z.record(z.string()),
+  scripts: z.record(z.string(), z.string()),
   git: gitIdentityOutputSchema,
 };
 

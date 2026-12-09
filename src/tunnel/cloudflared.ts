@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import readline from "node:readline";
+import { devNull } from "node:os";
+import { fetchTunnelHealth } from "./health.js";
 import type { Logger } from "../logger/index.js";
 import { nullLogger } from "../logger/index.js";
 import { SERVICE_NAME } from "../version.js";
@@ -106,7 +108,7 @@ export class CloudflaredQuickTunnel implements TunnelProvider {
     this.startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
     this.initialHealthDelayMs = options.initialHealthDelayMs ?? HEALTH_CHECK_INITIAL_DELAY_MS;
     this.spawnImpl = options.spawnImpl ?? ((command, args, spawnOptions) => spawn(command, args, spawnOptions));
-    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.fetchImpl = options.fetchImpl ?? fetchTunnelHealth;
   }
 
   private binary(): string | null {
@@ -140,7 +142,16 @@ export class CloudflaredQuickTunnel implements TunnelProvider {
       try {
         child = this.spawnImpl(
           bin,
-          ["tunnel", "--url", `http://127.0.0.1:${localPort}`, "--no-autoupdate", ...tunnelProtocolArgs()],
+          // Ignore unrelated user ingress rules when starting a Quick Tunnel.
+          [
+            "tunnel",
+            "--config",
+            devNull,
+            "--url",
+            `http://127.0.0.1:${localPort}`,
+            "--no-autoupdate",
+            ...tunnelProtocolArgs(),
+          ],
           { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
         );
       } catch (error) {
@@ -262,6 +273,7 @@ export class CloudflaredQuickTunnel implements TunnelProvider {
           const url = parseQuickTunnelUrl(line);
           if (url && !candidateUrl) {
             candidateUrl = url;
+            this.logger.info(`Quick tunnel health check: ${url}`);
             void waitForHealth().catch((error) => {
               this.logger.error(`Quick tunnel health check failed: ${String(error)}`);
             });
